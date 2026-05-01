@@ -97,6 +97,7 @@ import { useMainStore } from '@/stores/main'
 import Navigation from '@/components/Navigation.vue'
 import AllergenGradient from '@/components/AllergenGradient.vue'
 import RiskPredictionCard from '@/components/RiskPredictionCard.vue'
+import RiskPredictionWorker from '../workers/riskPrediction.worker.ts?worker'
 import type {
   UserProfile,
   Allergen,
@@ -259,17 +260,14 @@ const generateMockData = async () => {
 
 const runPrediction = async () => {
   if (!store.userProfile) {
-    alert('请先设置用户资料')
+    alert('请先设置用户资料。您可以点击"生成模拟数据"来创建测试数据。')
     return
   }
 
   isCalculating.value = true
 
   try {
-    const RiskPredictionWorker = new Worker(
-      new URL('../workers/riskPrediction.worker.ts', import.meta.url),
-      { type: 'module' }
-    )
+    const worker = new RiskPredictionWorker()
 
     const message = {
       type: 'predict',
@@ -281,27 +279,31 @@ const runPrediction = async () => {
       }
     }
 
-    RiskPredictionWorker.postMessage(message)
+    worker.postMessage(message)
 
-    RiskPredictionWorker.onmessage = (e) => {
+    worker.onmessage = (e) => {
       const result = e.data
       if (result.success) {
         const prediction = result.data as RiskPrediction
         store.setRiskPrediction(prediction)
+        console.log('风险预测完成:', prediction)
       } else {
         console.error('Worker error:', result.error)
+        alert('风险预测失败: ' + result.error)
       }
-      RiskPredictionWorker.terminate()
+      worker.terminate()
       isCalculating.value = false
     }
 
-    RiskPredictionWorker.onerror = (error) => {
+    worker.onerror = (error) => {
       console.error('Worker error:', error)
-      RiskPredictionWorker.terminate()
+      alert('风险预测执行出错')
+      worker.terminate()
       isCalculating.value = false
     }
   } catch (error) {
     console.error('Failed to create worker:', error)
+    alert('创建 Worker 失败: ' + (error instanceof Error ? error.message : '未知错误'))
     isCalculating.value = false
   }
 }

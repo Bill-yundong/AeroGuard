@@ -232,6 +232,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { Motion } from '@motionone/vue'
 import { useMainStore } from '@/stores/main'
 import Navigation from '@/components/Navigation.vue'
+import RiskPredictionWorker from '../workers/riskPrediction.worker.ts?worker'
 import type { AllergyHistory } from '@/types'
 
 const store = useMainStore()
@@ -310,10 +311,7 @@ const runCorrelationAnalysis = async () => {
   isAnalyzing.value = true
 
   try {
-    const CorrelationWorker = new Worker(
-      new URL('../workers/riskPrediction.worker.ts', import.meta.url),
-      { type: 'module' }
-    )
+    const worker = new RiskPredictionWorker()
 
     const message = {
       type: 'correlate',
@@ -323,24 +321,30 @@ const runCorrelationAnalysis = async () => {
       }
     }
 
-    CorrelationWorker.postMessage(message)
+    worker.postMessage(message)
 
-    CorrelationWorker.onmessage = (e) => {
+    worker.onmessage = (e) => {
       const result = e.data
       if (result.success) {
         correlationResults.value = result.data.correlations || []
+        console.log('关联分析完成:', result.data.correlations)
+      } else {
+        console.error('Worker error:', result.error)
+        alert('关联分析失败: ' + result.error)
       }
-      CorrelationWorker.terminate()
+      worker.terminate()
       isAnalyzing.value = false
     }
 
-    CorrelationWorker.onerror = (error) => {
+    worker.onerror = (error) => {
       console.error('Worker error:', error)
-      CorrelationWorker.terminate()
+      alert('关联分析执行出错')
+      worker.terminate()
       isAnalyzing.value = false
     }
   } catch (error) {
     console.error('Failed to create worker:', error)
+    alert('创建 Worker 失败: ' + (error instanceof Error ? error.message : '未知错误'))
     isAnalyzing.value = false
   }
 }
